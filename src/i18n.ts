@@ -74,6 +74,7 @@ export interface Translations {
   appearanceHeader: string;
   themeLabel: string;
   themeDark: string;
+  themeNyx: string;
   themeLight: string;
   opacityLabel: string;
   blurKde: string;
@@ -147,7 +148,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     menuZoomReset: 'Restaurar zoom',
     menuToggleStatusbar: 'Mostrar/ocultar barra de status',
     menuToggleCentered: 'Largura de leitura confortável',
-    menuToggleTheme: 'Alternar tema Claro/Escuro',
+    menuToggleTheme: 'Alternar tema',
 
     menuOptions: 'Opções',
     menuLanguage: 'Idioma da interface',
@@ -181,6 +182,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     appearanceHeader: 'Aparência Fosca',
     themeLabel: 'Tema',
     themeDark: 'Escuro Fosco',
+    themeNyx: 'Nyx',
     themeLight: 'Claro Fosco',
     opacityLabel: 'Opacidade do fundo',
     blurKde: 'Desfoque do sistema (Blur KDE)',
@@ -250,7 +252,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     menuZoomReset: 'Reset zoom',
     menuToggleStatusbar: 'Toggle status bar',
     menuToggleCentered: 'Comfortable reading width',
-    menuToggleTheme: 'Toggle Light/Dark theme',
+    menuToggleTheme: 'Switch theme',
 
     menuOptions: 'Options',
     menuLanguage: 'Interface language',
@@ -284,6 +286,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     appearanceHeader: 'Frosted Appearance',
     themeLabel: 'Theme',
     themeDark: 'Frosted Dark',
+    themeNyx: 'Nyx',
     themeLight: 'Frosted Light',
     opacityLabel: 'Background opacity',
     blurKde: 'System blur (KDE Blur)',
@@ -353,7 +356,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     menuZoomReset: '重置缩放',
     menuToggleStatusbar: '显示/隐藏状态栏',
     menuToggleCentered: '舒适阅读宽度',
-    menuToggleTheme: '切换浅色/深色主题',
+    menuToggleTheme: '切换主题',
 
     menuOptions: '选项',
     menuLanguage: '界面语言 (Language)',
@@ -387,6 +390,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     appearanceHeader: '磨砂外观',
     themeLabel: '主题',
     themeDark: '深色磨砂',
+    themeNyx: 'Nyx',
     themeLight: '浅色磨砂',
     opacityLabel: '背景不透明度',
     blurKde: '系统背景模糊 (KDE Blur)',

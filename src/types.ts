@@ -11,8 +11,10 @@ export interface TabDocument {
   untitledIndex?: number;
 }
 
+export type ThemeId = 'dark' | 'nyx' | 'light';
+
 export interface AppSettings {
-  theme: 'dark' | 'light';
+  theme: ThemeId;
   opacity: number;
   blur: boolean;
   centered: boolean;

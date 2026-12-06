@@ -52,6 +52,26 @@ html[data-theme='dark'] {
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
 }
 
+html[data-theme='nyx'] {
+  --shell-bg: rgba(15, 20, 26, var(--bg-opacity));
+  --chrome-bg: rgba(1, 4, 9, 0.82);
+  --tab-active-bg: rgba(16, 21, 27, 0.88);
+  --tab-hover-bg: rgba(230, 237, 243, 0.06);
+  --popover-bg: rgba(13, 18, 24, 0.94);
+  --border-subtle: rgba(139, 148, 158, 0.14);
+  --border-strong: rgba(139, 148, 158, 0.26);
+  --text-primary: #E6EDF3;
+  --text-secondary: #8B949E;
+  --text-muted: #6E7681;
+  --accent: #58A6FF;
+  --accent-soft: rgba(88, 166, 255, 0.16);
+  --code-bg: rgba(110, 118, 129, 0.18);
+  --quote-bg: rgba(139, 148, 158, 0.06);
+  --close-hover: #c42b1c;
+  --scrollbar-thumb: rgba(110, 118, 129, 0.42);
+  --scrollbar-thumb-hover: rgba(139, 148, 158, 0.62);
+}
+
 html[data-theme='light'] {
   --shell-bg: rgba(247, 247, 250, var(--bg-opacity));
   --chrome-bg: rgba(232, 234, 240, 0.46);
@@ -424,7 +444,7 @@ body {
 }
 
 .appearance-panel {
-  width: 280px;
+  width: 300px;
 }
 
 .popover-header {
@@ -582,7 +602,7 @@ input[type='range'] {
 
 .segmented-control {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 3px;
   border-radius: 7px;

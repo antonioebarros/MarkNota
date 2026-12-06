@@ -555,8 +555,8 @@ ipcMain.handle('edit:run', (_event, action: unknown) => {
 ipcMain.handle('app:getInfo', () => ({
   name: 'MarkNota',
   version: pkg.version,
-  author: 'Antonio E. Barros',
-  repository: 'https://github.com/antonio-ebarros/MarkNota',
+  author: 'antonioebarros',
+  repository: 'https://github.com/antonioebarros/MarkNota',
   platform: process.platform,
   electron: process.versions.electron,
   systemLocale: app.getLocale()

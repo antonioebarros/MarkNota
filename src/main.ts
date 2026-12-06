@@ -106,6 +106,7 @@ const blurToggle = document.getElementById('blur-toggle') as HTMLInputElement;
 const blurLabel = document.getElementById('blur-label')!;
 const centeredToggle = document.getElementById('centered-toggle') as HTMLInputElement;
 const themeDarkBtn = document.getElementById('theme-dark-btn')!;
+const themeNyxBtn = document.getElementById('theme-nyx-btn')!;
 const themeLightBtn = document.getElementById('theme-light-btn')!;
 
 const findBar = document.getElementById('find-bar')!;
@@ -217,6 +218,7 @@ function applySettingsToDOM(): void {
   blurToggle.checked = settings.blur;
   centeredToggle.checked = settings.centered;
   themeDarkBtn.classList.toggle('active', settings.theme === 'dark');
+  themeNyxBtn.classList.toggle('active', settings.theme === 'nyx');
   themeLightBtn.classList.toggle('active', settings.theme === 'light');
 
   statusZoom.textContent = `${Math.round(settings.zoom * 100)}%`;
@@ -663,10 +665,13 @@ async function executeCommand(cmd: string): Promise<void> {
       settings.centered = !settings.centered;
       applySettingsToDOM();
       break;
-    case 'toggle-theme':
-      settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
+    case 'toggle-theme': {
+      const order: AppSettings['theme'][] = ['dark', 'nyx', 'light'];
+      const nextIdx = (order.indexOf(settings.theme) + 1) % order.length;
+      settings.theme = order[nextIdx];
       applySettingsToDOM();
       break;
+    }
     case 'about':
       void openAbout();
       break;
@@ -763,6 +768,10 @@ function setupControls(): void {
   // Appearance controls
   themeDarkBtn.addEventListener('click', () => {
     settings.theme = 'dark';
+    applySettingsToDOM();
+  });
+  themeNyxBtn.addEventListener('click', () => {
+    settings.theme = 'nyx';
     applySettingsToDOM();
   });
   themeLightBtn.addEventListener('click', () => {
@@ -965,7 +974,7 @@ function setupContextMenu(): void {
 }
 
 // ===== Sobre =====
-let appRepoUrl = 'https://github.com/antonio-ebarros/MarkNota';
+let appRepoUrl = 'https://github.com/antonioebarros/MarkNota';
 
 async function openAbout(): Promise<void> {
   aboutOverlay.classList.remove('hidden');

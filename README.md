@@ -55,4 +55,4 @@ npm run dist:win       # Instalador NSIS (.exe para Windows)
 
 ## Licença e Autoria
 
-Criado por **Antonio E. Barros** ([antonio-ebarros](https://github.com/antonio-ebarros)). Distribuído sob a licença [MIT](./LICENSE).
+Criado por **[antonioebarros](https://github.com/antonioebarros)**. Distribuído sob a licença [MIT](./LICENSE).

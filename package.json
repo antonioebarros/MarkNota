@@ -4,8 +4,8 @@
   "description": "MarkNota: bloco de notas minimalista estilo Windows 11 Notepad com Markdown WYSIWYG (inspirado no MarkText) e fundo transparente fosco.",
   "main": "dist-electron/main.cjs",
   "author": {
-    "name": "Antonio E. Barros",
-    "url": "https://github.com/antonio-ebarros"
+    "name": "antonioebarros",
+    "url": "https://github.com/antonioebarros"
   },
   "scripts": {
     "dev": "vite",
@@ -49,7 +49,7 @@
       ],
       "icon": "assets/icon-512.png",
       "category": "Utility;TextEditor;",
-      "maintainer": "Antonio E. Barros <antonio-ebarros@users.noreply.github.com>",
+      "maintainer": "antonioebarros <antonioebarros@users.noreply.github.com>",
       "desktop": {
         "entry": {
           "Name": "MarkNota",
@@ -64,7 +64,7 @@
       ],
       "icon": "assets/icon.ico"
     },
-    "copyright": "Copyright © 2026 Antonio E. Barros"
+    "copyright": "Copyright © 2026 antonioebarros"
   },
   "dependencies": {
     "@tiptap/core": "^2.11.5",
@@ -87,9 +87,9 @@
     "wait-on": "^8.0.2"
   },
   "license": "MIT",
-  "homepage": "https://github.com/antonio-ebarros/MarkNota",
+  "homepage": "https://github.com/antonioebarros/MarkNota",
   "repository": {
     "type": "git",
-    "url": "https://github.com/antonio-ebarros/MarkNota.git"
+    "url": "https://github.com/antonioebarros/MarkNota.git"
   }
 }
