@@ -11,7 +11,7 @@ export interface TabDocument {
   untitledIndex?: number;
 }
 
-export type ThemeId = 'dark' | 'nyx' | 'light';
+export type ThemeId = 'dark' | 'nyx' | 'calma-grafite' | 'light';
 
 export interface AppSettings {
   theme: ThemeId;

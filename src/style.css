@@ -72,6 +72,39 @@ html[data-theme='nyx'] {
   --scrollbar-thumb-hover: rgba(139, 148, 158, 0.62);
 }
 
+html[data-theme='calma-grafite'] {
+  --shell-bg: rgba(25, 27, 29, var(--bg-opacity));
+  --chrome-bg: rgba(27, 29, 31, 0.86);
+  --tab-active-bg: rgba(48, 50, 52, 0.85);
+  --tab-hover-bg: rgba(43, 45, 47, 0.72);
+  --popover-bg: rgba(43, 45, 47, 0.95);
+  --border-subtle: rgba(56, 56, 58, 0.75);
+  --border-strong: rgba(135, 150, 168, 0.32);
+  --text-primary: #DEDEDE;
+  --text-secondary: #91969B;
+  --text-muted: #82878C;
+  --accent: #8796A8;
+  --accent-soft: rgba(82, 94, 108, 0.48);
+  --code-bg: rgba(36, 38, 40, 0.85);
+  --quote-bg: rgba(32, 34, 36, 0.72);
+  --close-hover: #CD7575;
+  --scrollbar-thumb: rgba(130, 135, 140, 0.36);
+  --scrollbar-thumb-hover: rgba(164, 175, 188, 0.56);
+}
+
+html[data-theme='calma-grafite'] ::selection {
+  background: #525E6C;
+  color: #F5F5F5;
+}
+
+html[data-theme='calma-grafite'] .tiptap-editor a.md-link {
+  color: #A5B2C2;
+}
+
+html[data-theme='calma-grafite'] .tiptap-editor a.md-link:hover {
+  color: #A4AFBC;
+}
+
 html[data-theme='light'] {
   --shell-bg: rgba(247, 247, 250, var(--bg-opacity));
   --chrome-bg: rgba(232, 234, 240, 0.46);
@@ -602,7 +635,7 @@ input[type='range'] {
 
 .segmented-control {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 4px;
   padding: 3px;
   border-radius: 7px;

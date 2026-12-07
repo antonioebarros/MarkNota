@@ -75,6 +75,7 @@ export interface Translations {
   themeLabel: string;
   themeDark: string;
   themeNyx: string;
+  themeCalmaGrafite: string;
   themeLight: string;
   opacityLabel: string;
   blurKde: string;
@@ -183,6 +184,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     themeLabel: 'Tema',
     themeDark: 'Escuro Fosco',
     themeNyx: 'Nyx',
+    themeCalmaGrafite: 'Calma Grafite',
     themeLight: 'Claro Fosco',
     opacityLabel: 'Opacidade do fundo',
     blurKde: 'Desfoque do sistema (Blur KDE)',
@@ -287,6 +289,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     themeLabel: 'Theme',
     themeDark: 'Frosted Dark',
     themeNyx: 'Nyx',
+    themeCalmaGrafite: 'Calma Grafite',
     themeLight: 'Frosted Light',
     opacityLabel: 'Background opacity',
     blurKde: 'System blur (KDE Blur)',
@@ -391,6 +394,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     themeLabel: '主题',
     themeDark: '深色磨砂',
     themeNyx: 'Nyx',
+    themeCalmaGrafite: 'Calma Grafite',
     themeLight: '浅色磨砂',
     opacityLabel: '背景不透明度',
     blurKde: '系统背景模糊 (KDE Blur)',

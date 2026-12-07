@@ -107,6 +107,7 @@ const blurLabel = document.getElementById('blur-label')!;
 const centeredToggle = document.getElementById('centered-toggle') as HTMLInputElement;
 const themeDarkBtn = document.getElementById('theme-dark-btn')!;
 const themeNyxBtn = document.getElementById('theme-nyx-btn')!;
+const themeCalmaGrafiteBtn = document.getElementById('theme-calma-grafite-btn')!;
 const themeLightBtn = document.getElementById('theme-light-btn')!;
 
 const findBar = document.getElementById('find-bar')!;
@@ -219,6 +220,7 @@ function applySettingsToDOM(): void {
   centeredToggle.checked = settings.centered;
   themeDarkBtn.classList.toggle('active', settings.theme === 'dark');
   themeNyxBtn.classList.toggle('active', settings.theme === 'nyx');
+  themeCalmaGrafiteBtn.classList.toggle('active', settings.theme === 'calma-grafite');
   themeLightBtn.classList.toggle('active', settings.theme === 'light');
 
   statusZoom.textContent = `${Math.round(settings.zoom * 100)}%`;
@@ -666,7 +668,7 @@ async function executeCommand(cmd: string): Promise<void> {
       applySettingsToDOM();
       break;
     case 'toggle-theme': {
-      const order: AppSettings['theme'][] = ['dark', 'nyx', 'light'];
+      const order: AppSettings['theme'][] = ['dark', 'nyx', 'calma-grafite', 'light'];
       const nextIdx = (order.indexOf(settings.theme) + 1) % order.length;
       settings.theme = order[nextIdx];
       applySettingsToDOM();
@@ -772,6 +774,10 @@ function setupControls(): void {
   });
   themeNyxBtn.addEventListener('click', () => {
     settings.theme = 'nyx';
+    applySettingsToDOM();
+  });
+  themeCalmaGrafiteBtn.addEventListener('click', () => {
+    settings.theme = 'calma-grafite';
     applySettingsToDOM();
   });
   themeLightBtn.addEventListener('click', () => {
