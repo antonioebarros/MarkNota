@@ -5,6 +5,7 @@ Bloco de notas minimalista inspirado no **Bloco de Notas do Windows 11**, com ed
 ## Recursos principais
 
 - **Editor Markdown WYSIWYG**: escreva em Markdown com formatação instantânea.
+- **Texto simples**: arquivos `.txt` abrem sem formatação Markdown. O editor aceita arquivos UTF-8 de até 10 MB.
 - **Fonte oficial embutida**: `0xProto Nerd Font Mono` (SIL OFL 1.1) para o editor de texto, mais seletor rápido de fontes instaladas no sistema.
 - **Transparência fosca**: integração com o desfoque do KDE Plasma no Linux (`Blur KDE`) e com Acrílico/Mica no Windows 11.
 - **Multilíngue (`PT` / `EN` / `中文`)**: detecta automaticamente o idioma do sistema (Português, Inglês ou Chinês Simplificado) ou permite escolher manualmente em **Opções → Idioma da interface**.
@@ -13,6 +14,8 @@ Bloco de notas minimalista inspirado no **Bloco de Notas do Windows 11**, com ed
 - **Diálogos inteligentes**: inicia em `Documentos` ao salvar ou abrir arquivos e lembra a última pasta usada na sessão.
 
 ## Como executar em desenvolvimento
+
+Use Node.js 22.12 ou superior e instale as dependências com `npm ci`.
 
 ```bash
 ./marknota.sh
@@ -31,6 +34,10 @@ npm run dist:deb       # Pacote .deb (Debian / Ubuntu / KDE Neon)
 npm run dist:appimage  # AppImage portátil (Linux)
 npm run dist:win       # Instalador NSIS (.exe para Windows)
 ```
+
+No Linux, o pacote `.deb` registra o MarkNota em **Abrir com** para texto simples e Markdown. O AppImage declara os mesmos tipos em seu lançador interno. Se o integrador do AppImage gerar um lançador próprio, confira se o arquivo `.desktop` inclui `MimeType=text/plain;text/markdown;` e se a linha `Exec` termina em `%F` ou `%U`.
+
+O AppImage precisa de um sistema que permita o sandbox do Chromium via namespaces de usuário. Em distribuições Debian e derivadas que restringem esses namespaces, use o pacote `.deb`.
 
 ## Atalhos principais
 

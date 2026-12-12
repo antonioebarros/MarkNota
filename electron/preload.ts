@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 export interface OpenedFile {
   filePath: string;
@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld('markNotaAPI', {
   minimizeWindow: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
   maximizeWindow: (): Promise<boolean> => ipcRenderer.invoke('window:maximize'),
   closeWindow: (): Promise<void> => ipcRenderer.invoke('window:close'),
+  finishClose: (approved: boolean): Promise<void> => ipcRenderer.invoke('window:finishClose', approved),
+  onConfirmClose: (callback: () => void): void => {
+    ipcRenderer.on('window:confirm-close', () => callback());
+  },
   isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:isMaximized'),
   setBlur: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('window:setBlur', enabled),
   setLocale: (locale: 'pt' | 'en' | 'zh'): Promise<string> => ipcRenderer.invoke('app:setLocale', locale),
@@ -56,7 +60,14 @@ contextBridge.exposeInMainWorld('markNotaAPI', {
 
   openFiles: (): Promise<OpenedFile[] | null> => ipcRenderer.invoke('file:open'),
   getInitialFiles: (): Promise<OpenedFile[]> => ipcRenderer.invoke('app:getInitialFiles'),
-  readFile: (filePath: string): Promise<OpenedFile> => ipcRenderer.invoke('file:read', filePath),
+  onDropFiles: (callback: (files: OpenedFile[]) => void): void => {
+    window.addEventListener('drop', (event) => {
+      event.preventDefault();
+      if (!event.isTrusted || !event.dataTransfer) return;
+      const paths = Array.from(event.dataTransfer.files, (file) => webUtils.getPathForFile(file)).filter(Boolean);
+      if (paths.length) void ipcRenderer.invoke('file:drop', paths).then(callback);
+    });
+  },
   saveFile: (payload: { filePath: string | null; defaultName: string; content: string }): Promise<SavedFile | null> =>
     ipcRenderer.invoke('file:save', payload),
   saveFileAs: (payload: { defaultName: string; content: string }): Promise<SavedFile | null> =>
@@ -64,7 +75,7 @@ contextBridge.exposeInMainWorld('markNotaAPI', {
   confirmUnsaved: (fileName: string): Promise<'save' | 'discard' | 'cancel'> =>
     ipcRenderer.invoke('dialog:confirmUnsaved', fileName),
 
-  runEditAction: (action: 'copy' | 'cut' | 'paste' | 'selectAll'): Promise<void> =>
+  runEditAction: (action: 'copy' | 'cut' | 'paste' | 'selectAll' | 'undo' | 'redo'): Promise<void> =>
     ipcRenderer.invoke('edit:run', action),
   getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:getInfo'),
 

@@ -1,7 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import pkg from '../package.json';
 
 if (process.platform === 'linux') {
@@ -26,6 +29,7 @@ interface DialogStrings {
   btnSave: string;
   btnDontSave: string;
   btnCancel: string;
+  sandboxRequired: string;
 }
 
 const DIALOG_STRINGS: Record<LocaleCode, DialogStrings> = {
@@ -41,7 +45,8 @@ const DIALOG_STRINGS: Record<LocaleCode, DialogStrings> = {
     unsavedQuestion: (name) => `Deseja salvar as alterações em "${name}"?`,
     btnSave: 'Salvar',
     btnDontSave: 'Não salvar',
-    btnCancel: 'Cancelar'
+    btnCancel: 'Cancelar',
+    sandboxRequired: 'O MarkNota precisa do isolamento do Chromium. No Linux, use um pacote .deb ou um sistema que permita executar o AppImage com o isolamento ativo.'
   },
   en: {
     openTitle: 'Open file',
@@ -55,7 +60,8 @@ const DIALOG_STRINGS: Record<LocaleCode, DialogStrings> = {
     unsavedQuestion: (name) => `Do you want to save changes to "${name}"?`,
     btnSave: 'Save',
     btnDontSave: "Don't save",
-    btnCancel: 'Cancel'
+    btnCancel: 'Cancel',
+    sandboxRequired: 'MarkNota requires Chromium sandboxing. On Linux, use the .deb package or run the AppImage on a system that supports sandboxing.'
   },
   zh: {
     openTitle: '打开文件',
@@ -69,9 +75,19 @@ const DIALOG_STRINGS: Record<LocaleCode, DialogStrings> = {
     unsavedQuestion: (name) => `是否保存对“${name}”的更改？`,
     btnSave: '保存',
     btnDontSave: '不保存',
-    btnCancel: '取消'
+    btnCancel: '取消',
+    sandboxRequired: 'MarkNota 需要启用 Chromium 沙箱。在 Linux 上，请使用 .deb 软件包，或在支持沙箱的系统上运行 AppImage。'
   }
 };
+
+const editorPage = path.join(__dirname, '../dist/index.html');
+const devPage = !app.isPackaged && process.env.VITE_DEV_SERVER_URL;
+const editorUrl = new URL(devPage || pathToFileURL(editorPage).href);
+editorUrl.hash = '';
+const authorizedFiles = new Map<string, string>();
+const pendingWrites = new Set<string>();
+let closePending = false;
+let closeApproved = false;
 
 let mainWindow: BrowserWindow | null = null;
 let blurEnabled = true;
@@ -164,11 +180,24 @@ function applySystemBlur(win: BrowserWindow, enable: boolean): void {
 }
 
 function isAllowedAppUrl(targetUrl: string): boolean {
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl && targetUrl.startsWith(devUrl)) {
-    return true;
+  try {
+    const url = new URL(targetUrl);
+    url.hash = '';
+    return url.href === editorUrl.href;
+  } catch {
+    return false;
   }
-  return targetUrl.startsWith('file://');
+}
+
+function handle(channel: string, listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void {
+  ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    const sender = event.senderFrame;
+    if (!mainWindow || event.sender !== mainWindow.webContents ||
+        !sender || sender !== event.sender.mainFrame || !isAllowedAppUrl(sender.url)) {
+      throw new Error('IPC sender rejected');
+    }
+    return listener(event, ...args);
+  });
 }
 
 function createWindow(): void {
@@ -202,9 +231,10 @@ function createWindow(): void {
   // Security: block opening new Electron windows or navigating away from app
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedAppUrl(url)) {
-      event.preventDefault();
-    }
+    if (!isAllowedAppUrl(url)) event.preventDefault();
+  });
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (!isAllowedAppUrl(url)) event.preventDefault();
   });
 
   // Envia sugestões de correção ortográfica e estado para o menu de contexto em vidro fosco
@@ -233,20 +263,35 @@ function createWindow(): void {
     mainWindow?.webContents.send('window:maximized-changed', false);
   });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
+  mainWindow.on('close', (event) => {
+    if (closeApproved || mainWindow?.webContents.isCrashed()) return;
+    event.preventDefault();
+    if (closePending) return;
+    closePending = true;
+    mainWindow?.webContents.send('window:confirm-close');
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    mainWindow.loadURL(devUrl);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    authorizedFiles.clear();
+    closePending = false;
+    closeApproved = false;
+  });
+
+  if (devPage) {
+    void mainWindow.loadURL(editorUrl.href);
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    void mainWindow.loadFile(editorPage);
   }
 }
 
 app.whenReady().then(async () => {
   currentLocale = detectInitialLocale();
+  if (app.isPackaged && app.commandLine.hasSwitch('no-sandbox')) {
+    dialog.showErrorBox('MarkNota', DIALOG_STRINGS[currentLocale].sandboxRequired);
+    app.quit();
+    return;
+  }
   await ensureLocalDictionaries();
   createWindow();
 
@@ -264,8 +309,8 @@ app.on('window-all-closed', () => {
 });
 
 // Window controls
-ipcMain.handle('window:minimize', () => mainWindow?.minimize());
-ipcMain.handle('window:maximize', () => {
+handle('window:minimize', () => mainWindow?.minimize());
+handle('window:maximize', () => {
   if (!mainWindow) return false;
   if (mainWindow.isMaximized()) {
     mainWindow.unmaximize();
@@ -275,10 +320,17 @@ ipcMain.handle('window:maximize', () => {
     return true;
   }
 });
-ipcMain.handle('window:close', () => mainWindow?.close());
-ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized() ?? false);
+handle('window:close', () => mainWindow?.close());
+handle('window:finishClose', (_event, approved) => {
+  if (!closePending) return;
+  closePending = false;
+  if (approved !== true) return;
+  closeApproved = true;
+  mainWindow?.close();
+});
+handle('window:isMaximized', () => mainWindow?.isMaximized() ?? false);
 
-ipcMain.handle('window:setBlur', (_event, enabled: boolean) => {
+handle('window:setBlur', (_event, enabled: unknown) => {
   blurEnabled = Boolean(enabled);
   if (mainWindow) {
     applySystemBlur(mainWindow, blurEnabled);
@@ -286,14 +338,14 @@ ipcMain.handle('window:setBlur', (_event, enabled: boolean) => {
   return blurEnabled;
 });
 
-ipcMain.handle('app:setLocale', (_event, locale: unknown) => {
+handle('app:setLocale', (_event, locale: unknown) => {
   if (locale === 'pt' || locale === 'en' || locale === 'zh') {
     currentLocale = locale;
   }
   return currentLocale;
 });
 
-ipcMain.handle('spell:setMode', (_event, mode: unknown) => {
+handle('spell:setMode', (_event, mode: unknown) => {
   if (mode === 'pt-en' || mode === 'pt' || mode === 'en' || mode === 'off') {
     if (mainWindow) {
       applySpellcheckToWindow(mainWindow, mode);
@@ -303,34 +355,186 @@ ipcMain.handle('spell:setMode', (_event, mode: unknown) => {
   return false;
 });
 
-ipcMain.handle('spell:replace', (_event, word: unknown) => {
+handle('spell:replace', (_event, word: unknown) => {
   if (mainWindow && typeof word === 'string' && word.trim()) {
     mainWindow.webContents.replaceMisspelling(word);
   }
 });
 
-ipcMain.handle('spell:addWord', (_event, word: unknown) => {
+handle('spell:addWord', (_event, word: unknown) => {
   if (mainWindow && typeof word === 'string' && word.trim()) {
     return mainWindow.webContents.session.addWordToSpellCheckerDictionary(word.trim());
   }
   return false;
 });
 
-async function readSafeTextFile(filePath: string): Promise<{ filePath: string; name: string; content: string }> {
+type FileIssue = 'notFile' | 'missing' | 'permission' | 'tooLarge' | 'invalidText' |
+  'changed' | 'readFailed' | 'writeFailed';
+
+const FILE_MESSAGES: Record<LocaleCode, Record<FileIssue, string>> = {
+  pt: {
+    notFile: 'O caminho selecionado não é um arquivo.',
+    missing: 'O arquivo ou a pasta não existe.',
+    permission: 'Permissão negada.',
+    tooLarge: 'O arquivo excede o limite de 10 MB.',
+    invalidText: 'O arquivo não contém texto UTF-8 válido.',
+    changed: 'O arquivo mudou durante o salvamento. Confira o original e tente novamente.',
+    readFailed: 'Não foi possível abrir o arquivo.',
+    writeFailed: 'Não foi possível salvar o arquivo.'
+  },
+  en: {
+    notFile: 'The selected path is not a file.',
+    missing: 'The file or folder does not exist.',
+    permission: 'Permission denied.',
+    tooLarge: 'The file exceeds the 10 MB limit.',
+    invalidText: 'The file does not contain valid UTF-8 text.',
+    changed: 'The file changed while saving. Check the original and try again.',
+    readFailed: 'Could not open the file.',
+    writeFailed: 'Could not save the file.'
+  },
+  zh: {
+    notFile: '所选路径不是文件。',
+    missing: '文件或文件夹不存在。',
+    permission: '权限不足。',
+    tooLarge: '文件超过 10 MB 的限制。',
+    invalidText: '文件未包含有效的 UTF-8 文本。',
+    changed: '文件在保存期间发生了变化。请检查原文件后重试。',
+    readFailed: '无法打开文件。',
+    writeFailed: '无法保存文件。'
+  }
+};
+
+class FileError extends Error {
+  constructor(readonly issue: FileIssue) {
+    super(issue);
+  }
+}
+
+function fileIssue(error: unknown, fallback: FileIssue): FileIssue {
+  if (error instanceof FileError) return error.issue;
+  switch ((error as NodeJS.ErrnoException | undefined)?.code) {
+    case 'ENOENT': return 'missing';
+    case 'EACCES':
+    case 'EPERM': return 'permission';
+    default: return fallback;
+  }
+}
+
+async function showFileErrors(message: FileIssue, details: string[]): Promise<void> {
+  if (!mainWindow || details.length === 0) return;
+  await dialog.showMessageBox(mainWindow, {
+    type: 'error',
+    title: 'MarkNota',
+    message: FILE_MESSAGES[currentLocale][message],
+    detail: details.join('\n')
+  });
+}
+
+async function readSafeTextFile(filePath: string) {
   const resolved = path.resolve(filePath);
-  const stat = await fs.stat(resolved);
-  if (!stat.isFile()) {
-    throw new Error('O caminho selecionado não é um arquivo.');
+  const canonical = await fs.realpath(resolved);
+  if (!(await fs.stat(canonical)).isFile()) throw new FileError('notFile');
+
+  const flags = constants.O_RDONLY | (process.platform === 'win32'
+    ? 0 : constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  const file = await fs.open(canonical, flags);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile()) throw new FileError('notFile');
+    if (stat.size > MAX_FILE_SIZE_BYTES) throw new FileError('tooLarge');
+
+    const chunks: Buffer[] = [];
+    let size = 0;
+    while (size <= MAX_FILE_SIZE_BYTES) {
+      const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, MAX_FILE_SIZE_BYTES + 1 - size));
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      size += bytesRead;
+    }
+    if (size > MAX_FILE_SIZE_BYTES) throw new FileError('tooLarge');
+
+    let content: string;
+    try {
+      content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks, size));
+    } catch {
+      throw new FileError('invalidText');
+    }
+    if (content.includes('\0')) throw new FileError('invalidText');
+
+    authorizedFiles.set(resolved, canonical);
+    return { filePath: resolved, name: path.basename(resolved), content };
+  } finally {
+    await file.close();
   }
-  if (stat.size > MAX_FILE_SIZE_BYTES) {
-    throw new Error('Arquivo excede o limite de 10 MB.');
+}
+
+async function openSelectedFiles(paths: string[]) {
+  const opened = [];
+  const errors = [];
+  const messages = FILE_MESSAGES[currentLocale];
+  for (const selection of paths) {
+    let filePath = selection;
+    try {
+      if (/^file:/i.test(selection)) filePath = fileURLToPath(selection);
+      opened.push(await readSafeTextFile(filePath));
+    } catch (error) {
+      const reason = messages[fileIssue(error, 'readFailed')];
+      errors.push(`${path.basename(filePath)} — ${reason}`);
+    }
   }
-  const content = await fs.readFile(resolved, 'utf-8');
-  return {
-    filePath: resolved,
-    name: path.basename(resolved),
-    content
-  };
+  if (errors.length) void showFileErrors('readFailed', errors).catch(() => {});
+  return opened;
+}
+
+async function resolveSaveTarget(filePath: string): Promise<string> {
+  try {
+    return await fs.realpath(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const entry = await fs.lstat(filePath).catch((failure: NodeJS.ErrnoException) => {
+      if (failure.code !== 'ENOENT') throw failure;
+    });
+    if (entry) throw error;
+    return path.join(await fs.realpath(path.dirname(filePath)), path.basename(filePath));
+  }
+}
+
+async function writeFileAtomically(target: string, content: string): Promise<void> {
+  const stat = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (stat && !stat.isFile()) throw new FileError('notFile');
+  if (stat) await fs.access(target, constants.W_OK);
+
+  const temporary = path.join(path.dirname(target), `.marknota-${randomUUID()}.tmp`);
+  const file = await fs.open(temporary, 'wx', 0o600);
+  try {
+    try {
+      await file.writeFile(content, 'utf-8');
+      if (stat && process.platform !== 'win32') {
+        const temporaryStat = await file.stat();
+        if (stat.uid !== temporaryStat.uid || stat.gid !== temporaryStat.gid) {
+          await file.chown(stat.uid, stat.gid);
+        }
+        await file.chmod(stat.mode & 0o777);
+      }
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+
+    const latest = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (latest?.dev !== stat?.dev || latest?.ino !== stat?.ino ||
+        latest?.ctimeMs !== stat?.ctimeMs || latest?.size !== stat?.size) {
+      throw new FileError('changed');
+    }
+    await fs.rename(temporary, target);
+  } finally {
+    await fs.rm(temporary, { force: true });
+  }
 }
 
 // Última pasta usada em Abrir/Salvar (apenas durante a sessão)
@@ -365,7 +569,7 @@ async function getDefaultSavePath(fileName: string): Promise<string> {
 }
 
 // File operations
-ipcMain.handle('file:open', async () => {
+handle('file:open', async () => {
   if (!mainWindow) return null;
   const s = DIALOG_STRINGS[currentLocale];
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -383,43 +587,33 @@ ipcMain.handle('file:open', async () => {
   if (result.canceled || result.filePaths.length === 0) return null;
   rememberDir(result.filePaths[0]);
 
-  return Promise.all(result.filePaths.map((fp) => readSafeTextFile(fp)));
+  return openSelectedFiles(result.filePaths);
 });
 
-ipcMain.handle('file:read', async (_event, filePath: unknown) => {
-  if (typeof filePath !== 'string' || !filePath.trim()) {
-    throw new Error('Caminho de arquivo inválido.');
+// The isolated preload sends these paths only for a trusted OS drop event.
+handle('file:drop', async (_event, paths) => {
+  if (!Array.isArray(paths) || !paths.every((item) => typeof item === 'string' && path.isAbsolute(item))) {
+    return [];
   }
-  return readSafeTextFile(filePath);
+  return openSelectedFiles(paths);
 });
 
-ipcMain.handle('app:getInitialFiles', async () => {
-  const args = process.argv.slice(app.isPackaged ? 1 : 2);
-  const opened: Array<{ filePath: string; name: string; content: string }> = [];
-  for (const arg of args) {
-    if (!arg || arg.startsWith('-')) continue;
-    try {
-      opened.push(await readSafeTextFile(arg));
-    } catch {
-      // Ignore invalid or non-file arguments
-    }
-  }
-  return opened;
-});
+const initialPaths = process.argv.slice(app.isPackaged ? 1 : 2).filter((arg) => arg && !arg.startsWith('-'));
+handle('app:getInitialFiles', () => openSelectedFiles(initialPaths.splice(0)));
 
-ipcMain.handle('file:save', async (_event, payload: unknown) => {
+async function saveDocument(payload: unknown, forceSaveAs: boolean) {
   if (!mainWindow || typeof payload !== 'object' || payload === null) return null;
   const data = payload as { filePath?: unknown; defaultName?: unknown; content?: unknown };
-  if (typeof data.content !== 'string') {
-    throw new Error('Conteúdo inválido para salvar.');
-  }
+  if (typeof data.content !== 'string') throw new Error('Invalid document content');
 
   const s = DIALOG_STRINGS[currentLocale];
-  let targetPath = typeof data.filePath === 'string' && data.filePath.trim() ? path.resolve(data.filePath) : null;
-  if (!targetPath) {
-    const defaultName = typeof data.defaultName === 'string' && data.defaultName.trim() ? data.defaultName : s.defaultFileName;
+  const existingPath = !forceSaveAs && typeof data.filePath === 'string' ? data.filePath : null;
+  let filePath = existingPath;
+  if (!filePath) {
+    const defaultName = typeof data.defaultName === 'string' && data.defaultName.trim()
+      ? data.defaultName : s.defaultFileName;
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: s.saveTitle,
+      title: forceSaveAs ? s.saveAsTitle : s.saveTitle,
       defaultPath: await getDefaultSavePath(defaultName),
       filters: [
         { name: s.filterMd, extensions: ['md'] },
@@ -428,46 +622,40 @@ ipcMain.handle('file:save', async (_event, payload: unknown) => {
       ]
     });
     if (result.canceled || !result.filePath) return null;
-    targetPath = result.filePath;
+    filePath = result.filePath;
   }
 
-  await fs.writeFile(targetPath, data.content, 'utf-8');
-  rememberDir(targetPath);
-  return {
-    filePath: targetPath,
-    name: path.basename(targetPath)
-  };
-});
+  try {
+    const authorizedTarget = existingPath ? authorizedFiles.get(existingPath) : undefined;
+    if (existingPath && !authorizedTarget) throw new FileError('writeFailed');
+    if (Buffer.byteLength(data.content, 'utf-8') > MAX_FILE_SIZE_BYTES) throw new FileError('tooLarge');
 
-ipcMain.handle('file:saveAs', async (_event, payload: unknown) => {
-  if (!mainWindow || typeof payload !== 'object' || payload === null) return null;
-  const data = payload as { defaultName?: unknown; content?: unknown };
-  if (typeof data.content !== 'string') {
-    throw new Error('Conteúdo inválido para salvar.');
+    const target = await resolveSaveTarget(filePath);
+    if ((authorizedTarget && target !== authorizedTarget) || pendingWrites.has(target)) {
+      throw new FileError('writeFailed');
+    }
+
+    pendingWrites.add(target);
+    try {
+      await writeFileAtomically(target, data.content);
+    } finally {
+      pendingWrites.delete(target);
+    }
+    authorizedFiles.set(filePath, target);
+    rememberDir(filePath);
+    return { filePath, name: path.basename(filePath) };
+  } catch (error) {
+    const issue = fileIssue(error, 'writeFailed');
+    const reason = issue === 'writeFailed' ? '' : FILE_MESSAGES[currentLocale][issue];
+    await showFileErrors('writeFailed', [path.basename(filePath), reason].filter(Boolean));
+    return null;
   }
+}
 
-  const s = DIALOG_STRINGS[currentLocale];
-  const defaultName = typeof data.defaultName === 'string' && data.defaultName.trim() ? data.defaultName : s.defaultFileName;
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: s.saveAsTitle,
-    defaultPath: await getDefaultSavePath(defaultName),
-    filters: [
-      { name: s.filterMd, extensions: ['md'] },
-      { name: s.filterText, extensions: ['txt'] },
-      { name: s.filterAll, extensions: ['*'] }
-    ]
-  });
-  if (result.canceled || !result.filePath) return null;
+handle('file:save', (_event, payload) => saveDocument(payload, false));
+handle('file:saveAs', (_event, payload) => saveDocument(payload, true));
 
-  await fs.writeFile(result.filePath, data.content, 'utf-8');
-  rememberDir(result.filePath);
-  return {
-    filePath: result.filePath,
-    name: path.basename(result.filePath)
-  };
-});
-
-ipcMain.handle('dialog:confirmUnsaved', async (_event, fileName: unknown) => {
+handle('dialog:confirmUnsaved', async (_event, fileName: unknown) => {
   if (!mainWindow) return 'cancel';
   const s = DIALOG_STRINGS[currentLocale];
   const safeName = typeof fileName === 'string' && fileName.trim() ? fileName : s.defaultFileName;
@@ -484,7 +672,7 @@ ipcMain.handle('dialog:confirmUnsaved', async (_event, fileName: unknown) => {
   return 'cancel';
 });
 
-ipcMain.handle('fonts:list', async () => {
+handle('fonts:list', async () => {
   if (process.platform === 'win32') {
     return new Promise<string[]>((resolve) => {
       execFile(
@@ -539,9 +727,9 @@ ipcMain.handle('fonts:list', async () => {
 
 // Ações de edição nativas (usadas pelo menu de contexto). Passam pelos
 // handlers do editor, então copiar/colar respeita o Markdown.
-const EDIT_ACTIONS = ['copy', 'cut', 'paste', 'selectAll'] as const;
+const EDIT_ACTIONS = ['copy', 'cut', 'paste', 'selectAll', 'undo', 'redo'] as const;
 type EditAction = (typeof EDIT_ACTIONS)[number];
-ipcMain.handle('edit:run', (_event, action: unknown) => {
+handle('edit:run', (_event, action: unknown) => {
   if (!mainWindow || !EDIT_ACTIONS.includes(action as EditAction)) return;
   const wc = mainWindow.webContents;
   switch (action as EditAction) {
@@ -549,10 +737,12 @@ ipcMain.handle('edit:run', (_event, action: unknown) => {
     case 'cut': wc.cut(); break;
     case 'paste': wc.paste(); break;
     case 'selectAll': wc.selectAll(); break;
+    case 'undo': wc.undo(); break;
+    case 'redo': wc.redo(); break;
   }
 });
 
-ipcMain.handle('app:getInfo', () => ({
+handle('app:getInfo', () => ({
   name: 'MarkNota',
   version: pkg.version,
   author: 'antonioebarros',
@@ -562,7 +752,7 @@ ipcMain.handle('app:getInfo', () => ({
   systemLocale: app.getLocale()
 }));
 
-ipcMain.handle('shell:openExternal', (_event, url: unknown) => {
+handle('shell:openExternal', (_event, url: unknown) => {
   if (typeof url !== 'string') return;
   try {
     const parsed = new URL(url);

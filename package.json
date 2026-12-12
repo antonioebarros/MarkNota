@@ -30,18 +30,6 @@
       "LICENSE",
       "package.json"
     ],
-    "fileAssociations": [
-      {
-        "ext": "md",
-        "name": "Markdown",
-        "mimeType": "text/markdown"
-      },
-      {
-        "ext": "markdown",
-        "name": "Markdown",
-        "mimeType": "text/markdown"
-      }
-    ],
     "linux": {
       "target": [
         "AppImage",
@@ -49,6 +37,10 @@
       ],
       "icon": "assets/icon-512.png",
       "category": "Utility;TextEditor;",
+      "mimeTypes": [
+        "text/plain",
+        "text/markdown"
+      ],
       "maintainer": "antonioebarros <antonioebarros@users.noreply.github.com>",
       "desktop": {
         "entry": {
@@ -58,11 +50,24 @@
         }
       }
     },
+    "appImage": {
+      "executableArgs": []
+    },
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "fileAssociations": [
+        {
+          "ext": [
+            "md",
+            "markdown"
+          ],
+          "name": "Markdown",
+          "mimeType": "text/markdown"
+        }
+      ]
     },
     "copyright": "Copyright © 2026 antonioebarros"
   },
@@ -79,7 +84,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "concurrently": "^9.1.0",
-    "electron": "^35.0.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.7.3",

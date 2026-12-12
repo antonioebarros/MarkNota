@@ -105,6 +105,7 @@ export interface Translations {
 
   // Editor & Statusbar
   editorPlaceholder: string;
+  plainTextPlaceholder: string;
   statusLn: string;
   statusCol: string;
   wordSingular: string;
@@ -211,6 +212,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     aboutEditorFont: 'Fonte do editor: 0xProto Nerd Font Mono (SIL OFL 1.1)',
 
     editorPlaceholder: 'Comece a escrever em Markdown... (# título, **negrito**, - [ ] tarefa)',
+    plainTextPlaceholder: 'Comece a escrever em texto simples…',
     statusLn: 'Ln',
     statusCol: 'Col',
     wordSingular: 'palavra',
@@ -316,6 +318,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     aboutEditorFont: 'Editor font: 0xProto Nerd Font Mono (SIL OFL 1.1)',
 
     editorPlaceholder: 'Start writing in Markdown... (# heading, **bold**, - [ ] task)',
+    plainTextPlaceholder: 'Start writing in plain text…',
     statusLn: 'Ln',
     statusCol: 'Col',
     wordSingular: 'word',
@@ -420,6 +423,7 @@ export const TRANSLATIONS: Record<LocaleCode, Translations> = {
     aboutEditorFont: '编辑器字体：0xProto Nerd Font Mono (SIL OFL 1.1)',
 
     editorPlaceholder: '开始使用 Markdown 写作... (# 标题, **粗体**, - [ ] 任务)',
+    plainTextPlaceholder: '开始输入纯文本…',
     statusLn: '行',
     statusCol: '列',
     wordSingular: '词',

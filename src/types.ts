@@ -64,6 +64,8 @@ declare global {
       minimizeWindow: () => Promise<void>;
       maximizeWindow: () => Promise<boolean>;
       closeWindow: () => Promise<void>;
+      finishClose: (approved: boolean) => Promise<void>;
+      onConfirmClose: (callback: () => void) => void;
       isMaximized: () => Promise<boolean>;
       setBlur: (enabled: boolean) => Promise<boolean>;
       setLocale: (locale: 'pt' | 'en' | 'zh') => Promise<string>;
@@ -74,11 +76,11 @@ declare global {
       onMaximizedChanged: (callback: (isMaximized: boolean) => void) => () => void;
       openFiles: () => Promise<OpenedFile[] | null>;
       getInitialFiles: () => Promise<OpenedFile[]>;
-      readFile: (filePath: string) => Promise<OpenedFile>;
+      onDropFiles: (callback: (files: OpenedFile[]) => void) => void;
       saveFile: (payload: { filePath: string | null; defaultName: string; content: string }) => Promise<SavedFile | null>;
       saveFileAs: (payload: { defaultName: string; content: string }) => Promise<SavedFile | null>;
       confirmUnsaved: (fileName: string) => Promise<'save' | 'discard' | 'cancel'>;
-      runEditAction: (action: 'copy' | 'cut' | 'paste' | 'selectAll') => Promise<void>;
+      runEditAction: (action: 'copy' | 'cut' | 'paste' | 'selectAll' | 'undo' | 'redo') => Promise<void>;
       getAppInfo: () => Promise<AppInfo>;
       listSystemFonts: () => Promise<string[]>;
       openExternal: (url: string) => Promise<void>;

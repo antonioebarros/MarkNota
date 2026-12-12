@@ -1,6 +1,7 @@
 import './style.css';
 import type { Editor } from '@tiptap/core';
-import { createMarkdownEditor, getEditorMarkdown } from './editor';
+import { createMarkdownEditor } from './editor';
+import { createPlainTextState } from './plain-text';
 import { DEFAULT_EDITOR_FONT, RECOMMENDED_FONTS, buildFontStack } from './fonts';
 import {
   TRANSLATIONS,
@@ -10,7 +11,7 @@ import {
   type SpellcheckMode,
   type Translations
 } from './i18n';
-import type { AppSettings, ContextMenuData, TabDocument } from './types';
+import type { AppSettings, ContextMenuData, OpenedFile, TabDocument } from './types';
 
 const SETTINGS_KEY = 'marknota.settings.v1';
 
@@ -52,6 +53,8 @@ function saveSettings(settings: AppSettings): void {
 
 const settings: AppSettings = loadSettings();
 const tabs: TabDocument[] = [];
+const plainEditors = new Map<string, HTMLTextAreaElement>();
+const savingTabs = new Map<string, Promise<boolean>>();
 let activeTabId = '';
 let untitledCounter = 1;
 let editor: Editor | null = null;
@@ -79,6 +82,9 @@ function formatUntitledTitle(index: number): string {
 const appShell = document.getElementById('app-shell')!;
 const tabsContainer = document.getElementById('tabs-container')!;
 const editorContainer = document.getElementById('editor-container')!;
+const markdownContainer = document.createElement('div');
+markdownContainer.className = 'markdown-container';
+editorContainer.append(markdownContainer);
 const editorScroll = document.getElementById('editor-scroll')!;
 const statusBar = document.getElementById('statusbar')!;
 const statusCursor = document.getElementById('status-cursor')!;
@@ -187,6 +193,11 @@ function applyLocalization(): void {
 
   document.getElementById('about-version')!.textContent = `${tr.aboutVersionPrefix} ${appVersion}`;
 
+  for (const field of plainEditors.values()) {
+    field.setAttribute('aria-label', tr.plainTextPlaceholder);
+    field.placeholder = tr.plainTextPlaceholder;
+  }
+
   // Atualiza placeholder do editor Tiptap
   if (editor) {
     editor.view.dispatch(editor.state.tr);
@@ -229,6 +240,10 @@ function applySettingsToDOM(): void {
   const editorEl = document.querySelector<HTMLElement>('.tiptap-editor');
   if (editorEl) {
     editorEl.setAttribute('spellcheck', settings.spellcheck === 'off' ? 'false' : 'true');
+  }
+
+  for (const field of plainEditors.values()) {
+    field.spellcheck = settings.spellcheck !== 'off';
   }
 
   applyLocalization();
@@ -284,7 +299,7 @@ function renderTabs(): void {
 
   const active = getActiveTab();
   if (active) {
-    statusFormat.textContent = active.filePath?.endsWith('.txt') ? tr.formatText : tr.formatMarkdown;
+    statusFormat.textContent = isPlainText(active) ? tr.formatText : tr.formatMarkdown;
     document.title = `${active.dirty ? '● ' : ''}${active.title} — MarkNota`;
   }
 }
@@ -311,30 +326,94 @@ function createNewTab(initial?: { title?: string; filePath?: string | null; cont
   return tab;
 }
 
+function isPlainText(tab: TabDocument): boolean {
+  return Boolean(tab.filePath && !/\.(md|markdown)$/i.test(tab.filePath));
+}
+
+function updateTabContent(tab: TabDocument, content: string): void {
+  tab.content = content;
+  const dirty = content !== tab.savedContent;
+  if (tab.dirty !== dirty) {
+    tab.dirty = dirty;
+    renderTabs();
+  }
+}
+
+function updatePlainStats(field: HTMLTextAreaElement): void {
+  const before = field.value.slice(0, field.selectionStart);
+  const trimmed = field.value.trim();
+  lastStats = {
+    line: before.split('\n').length,
+    col: before.length - before.lastIndexOf('\n'),
+    words: trimmed ? trimmed.split(/\s+/).length : 0,
+    chars: field.value.length
+  };
+  updateStatusBarStats();
+}
+
+function plainField(tab: TabDocument): HTMLTextAreaElement {
+  const existing = plainEditors.get(tab.id);
+  if (existing) return existing;
+
+  const field = document.createElement('textarea');
+  field.className = 'plain-editor';
+  field.setAttribute('aria-label', t().plainTextPlaceholder);
+  field.placeholder = t().plainTextPlaceholder;
+  field.spellcheck = settings.spellcheck !== 'off';
+  const state = createPlainTextState(tab.content);
+  field.value = state.value;
+  field.addEventListener('input', () => {
+    updateTabContent(tab, state.update(field.value));
+    updatePlainStats(field);
+  });
+  field.addEventListener('selectionchange', () => {
+    if (activeTabId === tab.id) updatePlainStats(field);
+  });
+  plainEditors.set(tab.id, field);
+  editorContainer.append(field);
+  return field;
+}
+
+function focusEditor(): void {
+  const field = plainEditors.get(activeTabId);
+  if (field) field.focus();
+  else editor?.commands.focus();
+}
+
 function switchTab(tabId: string): void {
   const target = tabs.find((t) => t.id === tabId);
   if (!target) return;
 
   activeTabId = tabId;
-  if (editor) {
+  const plain = isPlainText(target);
+  markdownContainer.hidden = plain;
+  for (const [id, field] of plainEditors) field.hidden = id !== tabId;
+  document.querySelectorAll<HTMLButtonElement>('button[data-cmd^="md-"]').forEach((button) => {
+    button.disabled = plain;
+  });
+
+  if (plain) {
+    const field = plainField(target);
+    field.focus();
+    updatePlainStats(field);
+  } else if (editor) {
     isApplyingTabContent = true;
     editor.commands.setContent(target.content, false);
-    isApplyingTabContent = false;
     editor.commands.focus('end');
+    isApplyingTabContent = false;
   }
   renderTabs();
-  if (!findBar.classList.contains('hidden')) {
-    runFind();
+  if (!findBar.classList.contains('hidden')) runFind();
+}
+
+function openFiles(files: OpenedFile[] | null): void {
+  for (const { filePath, name, content } of files ?? []) {
+    openOrFocusFile(filePath, name, content);
   }
 }
 
 async function openFilesDialog(): Promise<void> {
-  const files = await window.markNotaAPI.openFiles();
-  if (!files || files.length === 0) return;
-
-  for (const f of files) {
-    openOrFocusFile(f.filePath, f.name, f.content);
-  }
+  openFiles(await window.markNotaAPI.openFiles());
 }
 
 function openOrFocusFile(filePath: string, name: string, content: string): void {
@@ -358,31 +437,43 @@ function openOrFocusFile(filePath: string, name: string, content: string): void 
   }
 }
 
-async function saveTab(tab: TabDocument, forceSaveAs = false): Promise<boolean> {
-  if (editor && tab.id === activeTabId) {
-    tab.content = getEditorMarkdown(editor);
-  }
+function saveTab(tab: TabDocument, forceSaveAs = false): Promise<boolean> {
+  const pending = savingTabs.get(tab.id);
+  if (pending) return forceSaveAs ? pending.then(() => saveTab(tab, true)) : pending;
 
+  const save = persistTab(tab, forceSaveAs).finally(() => savingTabs.delete(tab.id));
+  savingTabs.set(tab.id, save);
+  return save;
+}
+
+async function persistTab(tab: TabDocument, forceSaveAs: boolean): Promise<boolean> {
+  const { content, filePath, title: defaultName } = tab;
+  const wasPlain = isPlainText(tab);
   const saved = forceSaveAs
-    ? await window.markNotaAPI.saveFileAs({ defaultName: tab.title, content: tab.content })
-    : await window.markNotaAPI.saveFile({ filePath: tab.filePath, defaultName: tab.title, content: tab.content });
+    ? await window.markNotaAPI.saveFileAs({ defaultName, content })
+    : await window.markNotaAPI.saveFile({ filePath, defaultName, content });
 
   if (!saved) return false;
 
   tab.filePath = saved.filePath;
   tab.title = saved.name;
-  tab.savedContent = tab.content;
-  tab.dirty = false;
+  tab.savedContent = content;
+  tab.dirty = tab.content !== content;
   tab.isUntitled = false;
+
+  if (wasPlain !== isPlainText(tab)) {
+    plainEditors.get(tab.id)?.remove();
+    plainEditors.delete(tab.id);
+    if (tab.id === activeTabId) switchTab(tab.id);
+  }
   renderTabs();
-  return true;
+  return !tab.dirty;
 }
 
 async function closeTab(tabId: string): Promise<boolean> {
-  const idx = tabs.findIndex((t) => t.id === tabId);
-  if (idx === -1) return true;
-
-  const tab = tabs[idx];
+  await savingTabs.get(tabId);
+  const tab = tabs.find((item) => item.id === tabId);
+  if (!tab) return true;
   if (tab.dirty) {
     const choice = await window.markNotaAPI.confirmUnsaved(tab.title);
     if (choice === 'cancel') return false;
@@ -392,7 +483,11 @@ async function closeTab(tabId: string): Promise<boolean> {
     }
   }
 
+  const idx = tabs.indexOf(tab);
+  if (idx < 0) return true;
   tabs.splice(idx, 1);
+  plainEditors.get(tabId)?.remove();
+  plainEditors.delete(tabId);
   if (tabs.length === 0) {
     createNewTab();
     return true;
@@ -407,19 +502,21 @@ async function closeTab(tabId: string): Promise<boolean> {
   return true;
 }
 
-async function handleCloseWindow(): Promise<void> {
-  for (const tab of [...tabs]) {
-    if (tab.dirty) {
+async function confirmCloseWindow(): Promise<void> {
+  let approved = false;
+  try {
+    await Promise.all(savingTabs.values());
+    for (const tab of tabs) {
+      if (!tab.dirty) continue;
+
       switchTab(tab.id);
       const choice = await window.markNotaAPI.confirmUnsaved(tab.title);
-      if (choice === 'cancel') return;
-      if (choice === 'save') {
-        const ok = await saveTab(tab, false);
-        if (!ok) return;
-      }
+      if (choice === 'cancel' || (choice === 'save' && !await saveTab(tab))) return;
     }
+    approved = true;
+  } finally {
+    await window.markNotaAPI.finishClose(approved);
   }
-  await window.markNotaAPI.closeWindow();
 }
 
 // ===== Font Picker =====
@@ -558,7 +655,7 @@ function openFindBar(): void {
 
 function closeFindBar(): void {
   findBar.classList.add('hidden');
-  editor?.commands.focus();
+  focusEditor();
 }
 
 function runFind(): void {
@@ -572,19 +669,23 @@ function runFind(): void {
     return;
   }
 
-  const lowerQuery = query.toLowerCase();
-  editor.state.doc.descendants((node, pos) => {
-    if (node.isText && node.text) {
-      const text = node.text.toLowerCase();
-      let start = 0;
-      while (true) {
-        const idx = text.indexOf(lowerQuery, start);
-        if (idx === -1) break;
-        findMatches.push({ from: pos + idx, to: pos + idx + query.length });
-        start = idx + query.length;
-      }
+  const literalQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(literalQuery, 'giu');
+  function collectMatches(text: string, position: number): void {
+    for (const match of text.matchAll(pattern)) {
+      const from = position + match.index;
+      findMatches.push({ from, to: from + match[0].length });
     }
-  });
+  }
+
+  const field = plainEditors.get(activeTabId);
+  if (field) {
+    collectMatches(field.value, 0);
+  } else {
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text) collectMatches(node.text, pos);
+    });
+  }
 
   if (findMatches.length > 0) {
     jumpToMatch(0);
@@ -597,13 +698,23 @@ function jumpToMatch(index: number): void {
   if (!editor || findMatches.length === 0) return;
   findIndex = ((index % findMatches.length) + findMatches.length) % findMatches.length;
   const match = findMatches[findIndex];
-  editor.commands.setTextSelection({ from: match.from, to: match.to });
-  editor.commands.scrollIntoView();
+  const field = plainEditors.get(activeTabId);
+  if (field) {
+    field.setSelectionRange(match.from, match.to);
+    const lines = field.value.slice(0, match.from).split('\n').length;
+    const lineHeight = parseFloat(getComputedStyle(field).lineHeight);
+    field.scrollTop = Math.max(0, (lines - 1) * lineHeight - field.clientHeight / 2);
+  } else {
+    editor.commands.setTextSelection({ from: match.from, to: match.to });
+    editor.commands.scrollIntoView();
+  }
   findCount.textContent = `${findIndex + 1}/${findMatches.length}`;
 }
 
 async function executeCommand(cmd: string): Promise<void> {
   const active = getActiveTab();
+  const field = plainEditors.get(activeTabId);
+  if (field && cmd.startsWith('md-')) return;
   switch (cmd) {
     case 'new-tab':
       createNewTab();
@@ -621,13 +732,19 @@ async function executeCommand(cmd: string): Promise<void> {
       if (active) await closeTab(active.id);
       break;
     case 'exit':
-      await handleCloseWindow();
+      await window.markNotaAPI.closeWindow();
       break;
     case 'undo':
-      editor?.commands.undo();
+      if (field) {
+        field.focus();
+        await window.markNotaAPI.runEditAction('undo');
+      } else editor?.commands.undo();
       break;
     case 'redo':
-      editor?.commands.redo();
+      if (field) {
+        field.focus();
+        await window.markNotaAPI.runEditAction('redo');
+      } else editor?.commands.redo();
       break;
     case 'find':
       openFindBar();
@@ -732,7 +849,7 @@ function setupControls(): void {
   document.getElementById('btn-new-tab')!.addEventListener('click', () => createNewTab());
   document.getElementById('win-min')!.addEventListener('click', () => window.markNotaAPI.minimizeWindow());
   document.getElementById('win-max')!.addEventListener('click', () => window.markNotaAPI.maximizeWindow());
-  document.getElementById('win-close')!.addEventListener('click', () => void handleCloseWindow());
+  document.getElementById('win-close')!.addEventListener('click', () => void window.markNotaAPI.closeWindow());
 
   window.markNotaAPI.onMaximizedChanged((isMax) => {
     appShell.classList.toggle('maximized', isMax);
@@ -813,24 +930,13 @@ function setupControls(): void {
   // Click on empty area or margins focuses editor
   editorScroll.addEventListener('click', (e) => {
     if (e.target === editorScroll || e.target === editorContainer) {
-      editor?.commands.focus('end');
+      focusEditor();
     }
   });
 
   // Drag & drop files
   appShell.addEventListener('dragover', (e) => e.preventDefault());
-  appShell.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    const files = e.dataTransfer?.files;
-    if (!files) return;
-    for (const f of Array.from(files)) {
-      const fileWithPath = f as File & { path?: string };
-      if (fileWithPath.path) {
-        const opened = await window.markNotaAPI.readFile(fileWithPath.path);
-        openOrFocusFile(opened.filePath, opened.name, opened.content);
-      }
-    }
-  });
+  window.markNotaAPI.onDropFiles(openFiles);
 }
 
 // ===== Menu de contexto (botão direito) =====
@@ -1005,6 +1111,7 @@ function setupAbout(): void {
 }
 
 async function init(): Promise<void> {
+  window.markNotaAPI.onConfirmClose(() => void confirmCloseWindow());
   try {
     const info = await window.markNotaAPI.getAppInfo();
     systemLocale = info.systemLocale || systemLocale;
@@ -1020,20 +1127,15 @@ async function init(): Promise<void> {
   applySettingsToDOM();
   void window.markNotaAPI.setBlur(settings.blur);
 
-  editor = createMarkdownEditor(editorContainer, '', {
+  editor = createMarkdownEditor(markdownContainer, '', {
     getPlaceholder() {
       return t().editorPlaceholder;
     },
     onUpdate(markdown) {
       if (isApplyingTabContent) return;
       const active = getActiveTab();
-      if (!active) return;
-      active.content = markdown;
-      const nextDirty = active.content !== active.savedContent;
-      if (active.dirty !== nextDirty) {
-        active.dirty = nextDirty;
-        renderTabs();
-      }
+      if (!active || isPlainText(active)) return;
+      updateTabContent(active, markdown);
     },
     onSelectionChange(line, col, words, chars) {
       lastStats = { line, col, words, chars };
@@ -1053,10 +1155,7 @@ async function init(): Promise<void> {
   setupAbout();
   createNewTab();
 
-  const initialFiles = await window.markNotaAPI.getInitialFiles();
-  for (const f of initialFiles) {
-    openOrFocusFile(f.filePath, f.name, f.content);
-  }
+  openFiles(await window.markNotaAPI.getInitialFiles());
 
   // Load installed system fonts asynchronously
   systemFonts = await window.markNotaAPI.listSystemFonts();
